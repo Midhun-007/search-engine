@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="A minimal website querying a deep learning CLIP model to search 10,000+ COCO images semantically.">
+    <title>COCO Semantic Search Engine</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div class="search-layout">
+        <!-- Main Search Header -->
+        <header class="search-header">
+            <div class="meta-tag">10,000+ Images • CLIP ViT-B/32</div>
+            <h1>COCO Searcher</h1>
+            <p>Enter a natural language description to semantically search the COCO dataset using deep learning text-image embeddings.</p>
+        </header>
+
+        <!-- Search Form -->
+        <form id="search-form" class="search-box">
+            <div class="input-wrapper">
+                <span class="search-icon">🔍</span>
+                <input 
+                    type="text" 
+                    id="search-input" 
+                    placeholder="Describe what you want to find... (e.g. 'dog playing with a yellow disc')"
+                    required
+                    autocomplete="off"
+                >
+            </div>
+            <button type="submit" id="search-submit">Search</button>
+        </form>
+
+        <!-- Telemetry Stats -->
+        <div id="telemetry-bar" class="telemetry-bar hidden">
+            <span id="telemetry-count">Found 0 images</span>
+            <span class="dot">•</span>
+            <span id="telemetry-latency">Backend Latency: 0.00ms</span>
+        </div>
+
+        <!-- Loader -->
+        <div id="loader" class="loader hidden">
+            <div class="spinner"></div>
+            <p>Computing query tensor & searching vector index...</p>
+        </div>
+
+        <!-- Results Catalog -->
+        <main id="results-grid" class="results-grid"></main>
+
+        <!-- Image Lightbox Modal -->
+        <div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
+            <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
+            <div class="lightbox-content" onclick="event.stopPropagation()">
+                <img id="lightbox-img" src="" alt="Zoomed view">
+                <div class="lightbox-meta">
+                    <p id="lightbox-caption"></p>
+                    <span id="lightbox-score" class="score-pill"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer>
+            CLIP Semantic Image Search Engine • Pure ML Backend
+        </footer>
+    </div>
+
+    <!-- Vanilla Javascript Logic -->
+    <script>
+        const searchForm = document.getElementById('search-form');
+        const searchInput = document.getElementById('search-input');
+        const resultsGrid = document.getElementById('results-grid');
+        const loader = document.getElementById('loader');
+        const telemetryBar = document.getElementById('telemetry-bar');
+        const telemetryCount = document.getElementById('telemetry-count');
+        const telemetryLatency = document.getElementById('telemetry-latency');
+
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const lightboxCaption = document.getElementById('lightbox-caption');
+        const lightboxScore = document.getElementById('lightbox-score');
+
+        // Handle search query
+        searchForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = searchInput.value.trim();
+            if (!query) return;
+
+            // Update UI State
+            loader.classList.remove('hidden');
+            telemetryBar.classList.add('hidden');
+            resultsGrid.innerHTML = '';
+
+            try {
+                const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                if (!response.ok) throw new Error('API server returned error');
+                
+                const data = await response.json();
+                renderResults(data);
+            } catch (error) {
+                console.error(error);
+                resultsGrid.innerHTML = `
+                    <div class="empty-state">
+                        <span class="empty-icon">❌</span>
+                        <strong>Failed to fetch search results</strong>
+                        <p>Make sure the backend Python server is running and Hugging Face weights are fully initialized.</p>
+                    </div>
+                `;
+            } finally {
+                loader.classList.add('hidden');
+            }
+        });
+
+        // Render matching image cards
+        function renderResults(data) {
+            const results = data.results || [];
+            
+            // Update Telemetry Metrics
+            telemetryCount.textContent = `Found ${results.length} images`;
+            telemetryLatency.textContent = `Backend Latency: ${data.latency_ms.toFixed(2)}ms`;
+            telemetryBar.classList.remove('hidden');
+
+            if (results.length === 0) {
+                resultsGrid.innerHTML = `
+                    <div class="empty-state">
+                        <span class="empty-icon">📂</span>
+                        <strong>No semantic match found</strong>
+                        <p>Try describing something else (e.g. trains, people eating, animals, food, or sports).</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Populate Grid Cards
+            results.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'image-card';
+                card.innerHTML = `
+                    <div class="image-wrapper" onclick="openLightbox('${item.url}', '${item.caption.replace(/'/g, "\\'")}', ${item.score})">
+                        <div class="score-pill">Sim: ${item.score.toFixed(4)}</div>
+                        <img src="${item.url}" alt="${item.caption}" loading="lazy" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1594322436404-5a0526db4d13?w=500&q=80';">
+                    </div>
+                    <div class="card-caption">${item.caption}</div>
+                `;
+                resultsGrid.appendChild(card);
+            });
+        }
+
+        // Lightbox Functions
+        function openLightbox(url, caption, score) {
+            lightboxImg.src = url;
+            lightboxCaption.textContent = caption;
+            lightboxScore.textContent = `Similarity: ${score.toFixed(4)}`;
+            lightbox.classList.remove('hidden');
+            document.body.style.overflow = 'hidden'; // Lock body scroll
+        }
+
+        function closeLightbox() {
+            lightbox.classList.add('hidden');
+            document.body.style.overflow = ''; // Unlock body scroll
+        }
+    </script>
+</body>
+</html>

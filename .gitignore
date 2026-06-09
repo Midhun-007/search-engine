@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual Environment
+venv/
+.env/
+
+# Model files
+model/
+*.pt
+*.pth
+*.onnx
+*.bin
+*.safetensors
+
+# Embeddings / FAISS indices
+embeddings.npy
+*.index
+*.faiss
+
+# Dataset files
+*.zip
+*.tar.gz
+*.csv
+*.jsonl
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
